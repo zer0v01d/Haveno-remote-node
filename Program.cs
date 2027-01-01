@@ -1,26 +1,38 @@
 ﻿using Manta.Remote.Helpers;
 using Manta.Remote.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 DaemonService daemonService = new();
-TorService torService = new();
-/*
-//downloads daemon.jar and make it executable
-await daemonService.GetHavenoAsync();
+using var proxy = daemonService.CreateReverseProxy();
 
-await torService.EnsureTorInstalledAsync();
+try
+{
+    // Bind before starting Java so a second node fails without touching daemon data.
+    await proxy.StartAsync();
+    var stopping = proxy.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
 
-torService.SetupHiddenService();
+    try
+    {
+        await daemonService.GetHavenoAsync(stopping);
+        var password = PasswordHelper.GetPassword();
 
-await torService.StartHiddenServiceAsync();
+        await daemonService.StartDaemonAsync(password,
+            host => QrCodeHelper.PrintExternalIpAddressAndPassword(host, password), stopping);
+    }
+    catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+    {
+        // The host handles Ctrl+C and SIGTERM; the daemon finishes shutting down first.
+    }
+    finally
+    {
+        await proxy.StopAsync();
+    }
 
-var password = PasswordHelper.GetPassword();
-var host = torService.GetOnionAddress();
-
-QrCodeHelper.PrintExternalIpAddressAndPassword(host, password);
-
-//runs downloaded daemon.jar
-var daemonTask = Task.Run(() => daemonService.StartDaemonAsync(password));
-*/
-var proxyTask = Task.Run(daemonService.StartReverseProxyAsync);
-await proxyTask;
-//Task.WaitAny([proxyTask, daemonTask]);
+    return 0;
+}
+catch (Exception e)
+{
+    Console.Error.WriteLine(e.Message);
+    return 1;
+}
