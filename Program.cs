@@ -3,7 +3,8 @@ using Manta.Remote.Services;
 
 DaemonService daemonService = new();
 TorService torService = new();
-
+/*
+//downloads daemon.jar and make it executable
 await daemonService.GetHavenoAsync();
 
 await torService.EnsureTorInstalledAsync();
@@ -17,7 +18,9 @@ var host = torService.GetOnionAddress();
 
 QrCodeHelper.PrintExternalIpAddressAndPassword(host, password);
 
+//runs downloaded daemon.jar
 var daemonTask = Task.Run(() => daemonService.StartDaemonAsync(password));
+*/
 var proxyTask = Task.Run(daemonService.StartReverseProxyAsync);
-
-Task.WaitAny([proxyTask, daemonTask]);
+await proxyTask;
+//Task.WaitAny([proxyTask, daemonTask]);
